@@ -22,8 +22,9 @@ public class MixinInventoryBrewBag {
         method = { "hasInventory", "createInventory" },
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/entity/player/EntityPlayer;getHeldItem()Lnet/minecraft/item/ItemStack;"))
-    private ItemStack backhand$fixBrewBagCrash(ItemStack original) {
+            target = "Lnet/minecraft/entity/player/EntityPlayer;getHeldItem()Lnet/minecraft/item/ItemStack;",
+            remap = true))
+    private ItemStack fixBrewBagCrash(ItemStack original) {
         if (original != null && original.getItem() instanceof ItemBrewBag) return original;
         ItemStack offhand = BackhandUtils.getOffhandItem(player);
         return (offhand != null && offhand.getItem() instanceof ItemBrewBag) ? offhand : original;
