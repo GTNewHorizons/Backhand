@@ -244,7 +244,8 @@ public abstract class MixinMinecraft {
     @Inject(method = "func_147115_a", at = @At(value = "HEAD"))
     private void backhand$breakBlockOffhand(boolean leftClick, CallbackInfo ci) {
         if (backhand$breakBlockTimer > 0) {
-            if (!gameSettings.keyBindUseItem.getIsKeyPressed()) {
+            if (!gameSettings.keyBindUseItem.getIsKeyPressed() || objectMouseOver == null
+                || objectMouseOver.typeOfHit != MovingObjectType.BLOCK) {
                 backhand$breakBlockTimer = 0;
                 backhand$suppressNextOffhandBreakSwing = false;
                 return;
