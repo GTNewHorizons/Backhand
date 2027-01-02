@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.item.ItemBucket;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.MovingObjectPosition.MovingObjectType;
 import net.minecraftforge.common.MinecraftForge;
@@ -36,6 +37,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 
 import xonin.backhand.Backhand;
+import xonin.backhand.CommonProxy;
 import xonin.backhand.api.core.BackhandUtils;
 import xonin.backhand.api.core.EnumHand;
 import xonin.backhand.client.utils.BackhandRenderHelper;
@@ -79,6 +81,15 @@ public abstract class MixinMinecraft {
     private boolean backhand$blockRightClickCanceled;
     @Unique
     private boolean backhand$suppressNextOffhandBreakSwing;
+    @Unique
+    private boolean backhand$useKeyHeld;
+
+    @Inject(method = "runTick", at = @At("HEAD"))
+    private void backhand$resetUseKeyHeld(CallbackInfo ci) {
+        if (!gameSettings.keyBindUseItem.getIsKeyPressed()) {
+            backhand$useKeyHeld = false;
+        }
+    }
 
     /**
      * @author Lyft
@@ -89,6 +100,9 @@ public abstract class MixinMinecraft {
     @SuppressWarnings("visibility")
     @Overwrite
     public void func_147121_ag() {
+        boolean useKeyHeld = backhand$useKeyHeld;
+        backhand$useKeyHeld = gameSettings.keyBindUseItem.getIsKeyPressed();
+        CommonProxy.mainhandUseFellThrough = false;
         rightClickDelayTimer = 4;
         if (objectMouseOver == null) {
             logger.warn("Null returned as 'hitResult', this shouldn't happen!");
@@ -185,13 +199,10 @@ public abstract class MixinMinecraft {
             }
         }
 
-        if (BackhandConfig.OffhandAttack && objectMouseOver.typeOfHit == MovingObjectType.ENTITY
-            && backhand$canUseOffhand(mainHandItem, offhandItem)) {
-            BackhandUtils.useOffhandItem(thePlayer, () -> {
-                rightClickDelayTimer = 10;
-                thePlayer.swingItem();
-                playerController.attackEntity(thePlayer, objectMouseOver.entityHit);
-            });
+        // Swords only block, which already returned above if it started
+        if (BackhandConfig.MainhandUseBlocksOffhandFallback && !CommonProxy.mainhandUseFellThrough
+            && mainHandItem != null
+            && !(mainHandItem.getItem() instanceof ItemSword)) {
             return;
         }
 
@@ -199,7 +210,20 @@ public abstract class MixinMinecraft {
             BackhandUtils.useOffhandItem(thePlayer, () -> {
                 backhand$breakBlockTimer = 5;
                 backhand$suppressNextOffhandBreakSwing = true;
+                thePlayer.swingItem();
                 playerController.clickBlock(x, y, z, objectMouseOver.sideHit);
+            });
+            return;
+        }
+
+        if (BackhandConfig.OffhandAttack && !useKeyHeld
+            && backhand$canUseOffhand(mainHandItem, offhandItem)
+            && (entityHit || offhandItem == null || BackhandUtils.isItemTool(offhandItem.getItem()))) {
+            BackhandUtils.useOffhandItem(thePlayer, () -> {
+                thePlayer.swingItem();
+                if (entityHit) {
+                    playerController.attackEntity(thePlayer, objectMouseOver.entityHit);
+                }
             });
         }
     }
@@ -220,7 +244,8 @@ public abstract class MixinMinecraft {
     @Inject(method = "func_147115_a", at = @At(value = "HEAD"))
     private void backhand$breakBlockOffhand(boolean leftClick, CallbackInfo ci) {
         if (backhand$breakBlockTimer > 0) {
-            if (!gameSettings.keyBindUseItem.getIsKeyPressed()) {
+            if (!gameSettings.keyBindUseItem.getIsKeyPressed() || objectMouseOver == null
+                || objectMouseOver.typeOfHit != MovingObjectType.BLOCK) {
                 backhand$breakBlockTimer = 0;
                 backhand$suppressNextOffhandBreakSwing = false;
                 return;

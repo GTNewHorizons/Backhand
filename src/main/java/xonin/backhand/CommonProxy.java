@@ -30,6 +30,12 @@ public class CommonProxy {
      */
     public static boolean mainhandInteractCanceled;
 
+    /**
+     * Set on the client when the main-hand item use reached {@link net.minecraft.item.Item#onItemRightClick}, so the
+     * item has no use of its own.
+     */
+    public static boolean mainhandUseFellThrough;
+
     public void load() {}
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)

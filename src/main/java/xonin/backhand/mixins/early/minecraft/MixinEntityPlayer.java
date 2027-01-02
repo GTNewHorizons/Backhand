@@ -5,6 +5,7 @@ import static xonin.backhand.api.core.EnumHand.MAIN_HAND;
 import java.util.Objects;
 
 import net.minecraft.block.BlockDispenser;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
 import net.minecraft.entity.player.EntityPlayer;
@@ -12,6 +13,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.EnumAction;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.RegistrySimple;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
@@ -37,6 +39,7 @@ import xonin.backhand.hooks.containerfix.IContainerHook;
 import xonin.backhand.packet.BackhandPacketHandler;
 import xonin.backhand.packet.OffhandAnimationPacket;
 import xonin.backhand.packet.OffhandSyncOffhandUse;
+import xonin.backhand.utils.BackhandConfig;
 
 @Mixin(EntityPlayer.class)
 public abstract class MixinEntityPlayer extends EntityLivingBase implements IBackhandPlayer {
@@ -57,6 +60,12 @@ public abstract class MixinEntityPlayer extends EntityLivingBase implements IBac
     private boolean backhand$isOffhandItemInUs = false;
     @Unique
     private int backhand$mainhandSlot;
+    @Unique
+    private int backhand$lastAttackTargetId = -1;
+    @Unique
+    private int backhand$lastAttackTick;
+    @Unique
+    private boolean backhand$lastAttackWasOffhand;
 
     private MixinEntityPlayer(World p_i1594_1_) {
         super(p_i1594_1_);
@@ -177,6 +186,36 @@ public abstract class MixinEntityPlayer extends EntityLivingBase implements IBac
             return result;
         }
         return original.call(instance);
+    }
+
+    @WrapOperation(
+        method = "attackTargetEntityWithCurrentItem",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/entity/Entity;attackEntityFrom(Lnet/minecraft/util/DamageSource;F)Z"))
+    private boolean backhand$capDualWieldIFrames(Entity target, DamageSource source, float amount,
+        Operation<Boolean> original) {
+        if (!BackhandConfig.OffhandAttack || !(target instanceof EntityLivingBase living)) {
+            return original.call(target, source, amount);
+        }
+
+        boolean offhand = isUsingOffhand();
+        boolean alternating = offhand != backhand$lastAttackWasOffhand
+            && target.getEntityId() == backhand$lastAttackTargetId
+            && ticksExisted - backhand$lastAttackTick <= living.maxHurtResistantTime;
+        if (alternating) {
+            living.hurtResistantTime = Math.min(living.hurtResistantTime, BackhandConfig.DualWieldAttackIFrames);
+        }
+
+        if (!original.call(target, source, amount)) return false;
+
+        backhand$lastAttackTargetId = target.getEntityId();
+        backhand$lastAttackTick = ticksExisted;
+        backhand$lastAttackWasOffhand = offhand;
+        if (alternating) {
+            living.hurtResistantTime = Math.min(living.hurtResistantTime, BackhandConfig.DualWieldAttackIFrames);
+        }
+        return true;
     }
 
     @Unique

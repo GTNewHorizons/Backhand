@@ -23,6 +23,17 @@ public class BackhandConfig {
     @Config.DefaultBoolean(false)
     public static boolean OffhandBreakBlocks;
 
+    @Config.Sync
+    @Config.Comment("If true, main hand items with their own right click action block offhand attacks and block breaking.")
+    @Config.DefaultBoolean(true)
+    public static boolean MainhandUseBlocksOffhandFallback;
+
+    @Config.Sync
+    @Config.Comment("Invulnerability ticks left on a target after alternating main hand and offhand attacks. 20 in vanilla.")
+    @Config.DefaultInt(15)
+    @Config.RangeInt(min = 0, max = 20)
+    public static int DualWieldAttackIFrames;
+
     @Config.Comment("""
         These items will be unable to be swapped into the offhand.
         Formatting of an item should be: modid:itemname
