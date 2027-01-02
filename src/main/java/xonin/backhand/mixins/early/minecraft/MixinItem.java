@@ -10,14 +10,17 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import xonin.backhand.hooks.RightClickItemTracker;
+import xonin.backhand.CommonProxy;
+import xonin.backhand.api.core.BackhandUtils;
 
 @Mixin(Item.class)
 public abstract class MixinItem {
 
     @Inject(method = "onItemRightClick", at = @At("HEAD"))
-    private void backhand$markBaseRightClick(ItemStack stack, World world, EntityPlayer player,
+    private void backhand$markFellThrough(ItemStack stack, World world, EntityPlayer player,
         CallbackInfoReturnable<ItemStack> cir) {
-        RightClickItemTracker.markBaseItemRightClick();
+        if (world.isRemote && !BackhandUtils.isUsingOffhand(player)) {
+            CommonProxy.mainhandUseFellThrough = true;
+        }
     }
 }

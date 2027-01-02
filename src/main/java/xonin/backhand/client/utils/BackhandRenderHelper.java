@@ -29,10 +29,10 @@ public final class BackhandRenderHelper {
     public static float firstPersonFrame;
 
     @SuppressWarnings("SuspiciousNameCombination")
-    public static void moveOffHandArm(Entity entity, ModelBiped biped, float frame) {
+    public static void moveOffHandArm(Entity entity, ModelBiped biped, float ageInTicks) {
         if (entity instanceof IBackhandPlayer player && (player != Minecraft.getMinecraft().thePlayer
             || player.getOffSwingProgress(BackhandRenderHelper.firstPersonFrame) != 0)) {
-            float offhandSwing = player.getOffSwingProgress(frame);
+            float offhandSwing = player.getOffSwingProgress(ageInTicks - entity.ticksExisted);
 
             if (offhandSwing > 0.0F) {
                 if (biped.bipedBody.rotateAngleY != 0.0F) {
@@ -84,7 +84,8 @@ public final class BackhandRenderHelper {
 
             EnumAction enumaction = null;
 
-            if (player.getItemInUseCount() > 0) {
+            // Only the item actually in use takes its use pose; a blocking main hand sword must not raise the offhand
+            if (player.getItemInUseCount() > 0 && player.getItemInUse() == BackhandUtils.getOffhandItem(player)) {
                 enumaction = offhandItem.getItemUseAction();
             }
 

@@ -12,6 +12,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 import xonin.backhand.api.core.BackhandUtils;
+import xonin.backhand.utils.BackhandConfig;
 
 @Mixin(ItemSword.class)
 public abstract class MixinItemSword extends Item {
@@ -19,7 +20,9 @@ public abstract class MixinItemSword extends Item {
     @WrapMethod(method = "onItemRightClick")
     private ItemStack backhand$onItemRightClick(ItemStack itemStackIn, World worldIn, EntityPlayer player,
         Operation<ItemStack> original) {
-        if (BackhandUtils.getOffhandItem(player) != null) {
+        ItemStack offhand = BackhandUtils.getOffhandItem(player);
+        // The offhand item gets the right click, unless it is a sword that can not attack: then the main sword blocks
+        if (offhand != null && (BackhandConfig.OffhandAttack || !(offhand.getItem() instanceof ItemSword))) {
             return itemStackIn;
         } else {
             return original.call(itemStackIn, worldIn, player);

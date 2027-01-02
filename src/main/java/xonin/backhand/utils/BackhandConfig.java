@@ -24,12 +24,12 @@ public class BackhandConfig {
     public static boolean OffhandBreakBlocks;
 
     @Config.Sync
-    @Config.Comment("If true, mainhand item use blocks offhand attacks and block breaking. True in vanilla.")
+    @Config.Comment("If true, main hand items with their own right click action block offhand attacks and block breaking.")
     @Config.DefaultBoolean(true)
     public static boolean MainhandUseBlocksOffhandFallback;
 
     @Config.Sync
-    @Config.Comment("Invulnerability ticks used when alternating mainhand and offhand attacks against the same mob. 20 is vanilla.")
+    @Config.Comment("Invulnerability ticks left on a target after alternating main hand and offhand attacks. 20 in vanilla.")
     @Config.DefaultInt(15)
     @Config.RangeInt(min = 0, max = 20)
     public static int DualWieldAttackIFrames;
@@ -41,6 +41,24 @@ public class BackhandConfig {
         """)
     @Config.DefaultStringList({})
     public static String[] offhandBlacklist;
+
+    @Config.Sync
+    @Config.Comment("""
+        Main hand items listed here stop Backhand from trying the offhand fallback after right click.
+        This does not stop the item from being held in the offhand; use offhandBlacklist for that.
+        Use this for server-authoritative tools that act on the server but return false on the client.
+        Formatting of an item should be: modid:itemname
+        """)
+    @Config.DefaultStringList({ "matter-manipulator:itemMatterManipulator0",
+        "matter-manipulator:itemMatterManipulator1", "matter-manipulator:itemMatterManipulator2",
+        "matter-manipulator:itemMatterManipulator3", "Forestry:beealyzer", "Forestry:solderingIron",
+        "Forestry:apiaristBag", "Forestry:lepidopteristBag", "Forestry:minerBag", "Forestry:minerBagT2",
+        "Forestry:diggerBag", "Forestry:diggerBagT2", "Forestry:foresterBag", "Forestry:foresterBagT2",
+        "Forestry:hunterBag", "Forestry:hunterBagT2", "Forestry:adventurerBag", "Forestry:adventurerBagT2",
+        "Forestry:builderBag", "Forestry:builderBagT2", "Forestry:coinBag", "Forestry:coinBagT2",
+        "DraconicEvolution:magnet", "appliedenergistics2:item.ToolNetworkTool",
+        "appliedenergistics2:item.ToolAdvancedNetworkTool", "ExtraUtilities:watering_can", "IC2:itemCellEmpty" })
+    public static String[] mainhandUseStopsOffhandFallback;
 
     @Config.Comment("Picked up items can go into the offhand slot when empty. False in vanilla")
     @Config.DefaultBoolean(false)

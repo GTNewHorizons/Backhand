@@ -36,10 +36,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 
+import xonin.backhand.Backhand;
+import xonin.backhand.CommonProxy;
 import xonin.backhand.api.core.BackhandUtils;
 import xonin.backhand.api.core.EnumHand;
 import xonin.backhand.client.utils.BackhandRenderHelper;
-import xonin.backhand.hooks.RightClickItemTracker;
 import xonin.backhand.hooks.TorchHandler;
 import xonin.backhand.utils.BackhandConfig;
 
@@ -76,17 +77,17 @@ public abstract class MixinMinecraft {
 
     @Unique
     private int backhand$breakBlockTimer = 0;
-
     @Unique
-    private boolean backhand$suppressNextOffhandBreakSwing = false;
-
+    private boolean backhand$blockRightClickCanceled;
     @Unique
-    private boolean backhand$wasUseItemKeyDown = false;
+    private boolean backhand$suppressNextOffhandBreakSwing;
+    @Unique
+    private boolean backhand$useKeyHeld;
 
     @Inject(method = "runTick", at = @At("HEAD"))
-    private void backhand$resetUseItemKeyState(CallbackInfo ci) {
-        if (gameSettings == null || !gameSettings.keyBindUseItem.getIsKeyPressed()) {
-            backhand$wasUseItemKeyDown = false;
+    private void backhand$resetUseKeyHeld(CallbackInfo ci) {
+        if (!gameSettings.keyBindUseItem.getIsKeyPressed()) {
+            backhand$useKeyHeld = false;
         }
     }
 
@@ -96,11 +97,12 @@ public abstract class MixinMinecraft {
      *         Don't change this methods visibility despite what mixin debug says.
      *         Some mods AT this and changing the visibility will break them.
      */
+    @SuppressWarnings("visibility")
     @Overwrite
     public void func_147121_ag() {
-        boolean useItemKeyDown = gameSettings.keyBindUseItem.getIsKeyPressed();
-        boolean repeatedUseClick = backhand$wasUseItemKeyDown && useItemKeyDown;
-        backhand$wasUseItemKeyDown = useItemKeyDown;
+        boolean useKeyHeld = backhand$useKeyHeld;
+        backhand$useKeyHeld = gameSettings.keyBindUseItem.getIsKeyPressed();
+        CommonProxy.mainhandUseFellThrough = false;
         rightClickDelayTimer = 4;
         if (objectMouseOver == null) {
             logger.warn("Null returned as 'hitResult', this shouldn't happen!");
@@ -109,7 +111,8 @@ public abstract class MixinMinecraft {
 
         ItemStack mainHandItem = MAIN_HAND.getItem(thePlayer);
         ItemStack offhandItem = OFF_HAND.getItem(thePlayer);
-        EnumHand[] hands = backhand$doesOffhandNeedPriority(mainHandItem, offhandItem) ? HANDS_REV : HANDS;
+        EnumHand[] hands = !Backhand.doesMainhandUseStopOffhandFallback(mainHandItem)
+            && backhand$doesOffhandNeedPriority(mainHandItem, offhandItem) ? HANDS_REV : HANDS;
 
         int x = objectMouseOver.blockX;
         int y = objectMouseOver.blockY;
@@ -117,11 +120,11 @@ public abstract class MixinMinecraft {
         boolean blockHit = objectMouseOver.typeOfHit == MovingObjectType.BLOCK && !theWorld.getBlock(x, y, z)
             .isAir(theWorld, x, y, z);
         boolean entityHit = objectMouseOver.typeOfHit == MovingObjectType.ENTITY;
-        boolean suppressOffhandFallback = backhand$shouldSuppressOffhandFallback(repeatedUseClick);
 
         // Make sure no item gets used twice
         boolean mainHandUsedFluid = false;
         boolean offhandUsedFluid = false;
+        boolean blockAttempted = false;
         for (EnumHand hand : hands) {
             ItemStack handStack = hand == MAIN_HAND ? mainHandItem : offhandItem;
 
@@ -133,6 +136,22 @@ public abstract class MixinMinecraft {
 
             if (blockHit) {
                 if (backhand$useRightClick(hand, handStack, stack -> backhand$rightClickBlock(stack, x, y, z))) {
+                    return;
+                }
+                if (backhand$blockRightClickCanceled) {
+                    // Only stop here if no earlier hand has tried the block yet, otherwise the earlier
+                    // hand would never get its item use,
+                    if (!blockAttempted) {
+                        if (handStack != null) {
+                            backhand$useRightClick(hand, handStack, this::backhand$rightClickItem);
+                        }
+                        return;
+                    }
+                    break;
+                }
+                blockAttempted = true;
+                if (backhand$doesMainhandUseStopOffhandFallback(hand, handStack)) {
+                    backhand$useRightClick(hand, handStack, this::backhand$rightClickItem);
                     return;
                 }
             } else if (entityHit) {
@@ -148,11 +167,14 @@ public abstract class MixinMinecraft {
             // is handled in backhand$rightClickBlock, not in backhand$rightClickItem
             if (handStack != null && handStack.getItem() != null
                 && (handStack.getItem() instanceof ItemBucket || handStack.getItem() instanceof IFluidContainerItem)) {
-                if (backhand$useRightClick(hand, handStack, stack -> backhand$rightClickItem(hand, stack))) {
+                if (backhand$useRightClick(hand, handStack, this::backhand$rightClickItem)) {
                     return;
                 }
                 if (hand == MAIN_HAND) {
                     mainHandUsedFluid = true;
+                    if (backhand$doesMainhandUseStopOffhandFallback(hand, handStack)) {
+                        return;
+                    }
                 } else {
                     offhandUsedFluid = true;
                 }
@@ -169,14 +191,22 @@ public abstract class MixinMinecraft {
                 if (offhandUsedFluid) continue;
                 handStack = offhandItem;
             }
-            if (backhand$useRightClick(hand, handStack, stack -> backhand$rightClickItem(hand, stack))) {
+            if (backhand$useRightClick(hand, handStack, this::backhand$rightClickItem)) {
+                return;
+            }
+            if (backhand$doesMainhandUseStopOffhandFallback(hand, handStack)) {
                 return;
             }
         }
 
-        if (!suppressOffhandFallback && BackhandConfig.OffhandBreakBlocks
-            && blockHit
-            && backhand$canBreakWithOffhand(mainHandItem, offhandItem)) {
+        // Swords only block, which already returned above if it started
+        if (BackhandConfig.MainhandUseBlocksOffhandFallback && !CommonProxy.mainhandUseFellThrough
+            && mainHandItem != null
+            && !(mainHandItem.getItem() instanceof ItemSword)) {
+            return;
+        }
+
+        if (BackhandConfig.OffhandBreakBlocks && blockHit && backhand$canBreakWithOffhand(mainHandItem, offhandItem)) {
             BackhandUtils.useOffhandItem(thePlayer, () -> {
                 backhand$breakBlockTimer = 5;
                 backhand$suppressNextOffhandBreakSwing = true;
@@ -186,9 +216,9 @@ public abstract class MixinMinecraft {
             return;
         }
 
-        if (!suppressOffhandFallback && BackhandConfig.OffhandAttack
+        if (BackhandConfig.OffhandAttack && !useKeyHeld
             && backhand$canUseOffhand(mainHandItem, offhandItem)
-            && (entityHit || backhand$shouldSwingOffhandUseFallback(offhandItem))) {
+            && (entityHit || offhandItem == null || BackhandUtils.isItemTool(offhandItem.getItem()))) {
             BackhandUtils.useOffhandItem(thePlayer, () -> {
                 thePlayer.swingItem();
                 if (entityHit) {
@@ -205,11 +235,6 @@ public abstract class MixinMinecraft {
             target = "Lnet/minecraft/client/multiplayer/PlayerControllerMP;resetBlockRemoving()V"))
     private boolean backhand$pauseReset(PlayerControllerMP instance) {
         if (backhand$breakBlockTimer > 0) {
-            if (!gameSettings.keyBindUseItem.getIsKeyPressed()) {
-                backhand$breakBlockTimer = 0;
-                backhand$suppressNextOffhandBreakSwing = false;
-                return true;
-            }
             backhand$breakBlockTimer--;
             return false;
         }
@@ -235,14 +260,11 @@ public abstract class MixinMinecraft {
 
                     if (thePlayer.isCurrentToolAdventureModeExempt(i, j, k)) {
                         effectRenderer.addBlockHitEffects(i, j, k, objectMouseOver);
-                        if (backhand$suppressNextOffhandBreakSwing) {
-                            backhand$suppressNextOffhandBreakSwing = false;
-                        } else {
+                        if (!backhand$suppressNextOffhandBreakSwing) {
                             thePlayer.swingItem();
                         }
-                    } else {
-                        backhand$suppressNextOffhandBreakSwing = false;
                     }
+                    backhand$suppressNextOffhandBreakSwing = false;
                 }
             });
         }
@@ -265,14 +287,8 @@ public abstract class MixinMinecraft {
     }
 
     @Unique
-    private boolean backhand$shouldSwingOffhandUseFallback(ItemStack offhandItem) {
-        return offhandItem == null || BackhandUtils.isItemTool(offhandItem.getItem());
-    }
-
-    @Unique
-    private boolean backhand$shouldSuppressOffhandFallback(boolean repeatedUseClick) {
-        if (repeatedUseClick) return true;
-        return BackhandConfig.MainhandUseBlocksOffhandFallback && thePlayer.getItemInUse() != null;
+    private boolean backhand$doesMainhandUseStopOffhandFallback(EnumHand hand, ItemStack stack) {
+        return hand == MAIN_HAND && Backhand.doesMainhandUseStopOffhandFallback(stack);
     }
 
     @Unique
@@ -285,27 +301,12 @@ public abstract class MixinMinecraft {
     }
 
     @Unique
-    private boolean backhand$rightClickItem(EnumHand hand, ItemStack stack) {
+    private boolean backhand$rightClickItem(ItemStack stack) {
         PlayerInteractEvent useItemEvent = new PlayerInteractEvent(thePlayer, RIGHT_CLICK_AIR, 0, 0, 0, -1, theWorld);
-        if (MinecraftForge.EVENT_BUS.post(useItemEvent) || stack == null) {
-            return false;
-        }
-
-        boolean trackingMainhand = hand == MAIN_HAND && BackhandConfig.MainhandUseBlocksOffhandFallback;
-        if (trackingMainhand) {
-            RightClickItemTracker.beginMainhandUse();
-        }
-        try {
-            if (playerController.sendUseItem(thePlayer, theWorld, stack) || thePlayer.getItemInUse() != null
-                || trackingMainhand && RightClickItemTracker.didCustomItemRightClickHandle()
-                    && !(stack.getItem() instanceof ItemSword)) {
-                backhand$resetEquippedProgress();
-                return true;
-            }
-        } finally {
-            if (trackingMainhand) {
-                RightClickItemTracker.endMainhandUse();
-            }
+        if (!MinecraftForge.EVENT_BUS.post(useItemEvent) && stack != null
+            && (playerController.sendUseItem(thePlayer, theWorld, stack) || thePlayer.getItemInUse() != null)) {
+            backhand$resetEquippedProgress();
+            return true;
         }
 
         return false;
@@ -331,7 +332,8 @@ public abstract class MixinMinecraft {
             z,
             objectMouseOver.sideHit,
             theWorld);
-        if (!MinecraftForge.EVENT_BUS.post(useItemEvent) && playerController
+        backhand$blockRightClickCanceled = MinecraftForge.EVENT_BUS.post(useItemEvent);
+        if (!backhand$blockRightClickCanceled && playerController
             .onPlayerRightClick(thePlayer, theWorld, stack, x, y, z, objectMouseOver.sideHit, objectMouseOver.hitVec)) {
             thePlayer.swingItem();
             return true;

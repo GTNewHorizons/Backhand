@@ -22,7 +22,7 @@ import xonin.backhand.utils.BackhandConfigClient;
     modid = Backhand.MODID,
     name = "Backhand",
     version = Tags.VERSION,
-    dependencies = "required-after:gtnhlib@[0.6.34,)")
+    dependencies = "required-after:gtnhlib@[0.6.34,);after:dashboard@[1.0.6,)")
 public class Backhand {
 
     public static final String MODID = "backhand";
@@ -57,9 +57,17 @@ public class Backhand {
     }
 
     public static boolean isOffhandBlacklisted(ItemStack stack) {
+        return matchesItemName(stack, BackhandConfig.offhandBlacklist);
+    }
+
+    public static boolean doesMainhandUseStopOffhandFallback(ItemStack stack) {
+        return matchesItemName(stack, BackhandConfig.mainhandUseStopsOffhandFallback);
+    }
+
+    private static boolean matchesItemName(ItemStack stack, String[] itemNames) {
         if (stack == null) return false;
 
-        for (String itemName : BackhandConfig.offhandBlacklist) {
+        for (String itemName : itemNames) {
             if (stack.getItem().delegate.name()
                 .equals(itemName)) {
                 return true;

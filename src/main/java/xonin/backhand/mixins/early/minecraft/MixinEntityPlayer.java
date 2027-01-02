@@ -63,9 +63,9 @@ public abstract class MixinEntityPlayer extends EntityLivingBase implements IBac
     @Unique
     private int backhand$lastAttackTargetId = -1;
     @Unique
-    private int backhand$lastAttackTick = Integer.MIN_VALUE;
+    private int backhand$lastAttackTick;
     @Unique
-    private boolean backhand$lastAttackWasOffhand = false;
+    private boolean backhand$lastAttackWasOffhand;
 
     private MixinEntityPlayer(World p_i1594_1_) {
         super(p_i1594_1_);
@@ -193,31 +193,29 @@ public abstract class MixinEntityPlayer extends EntityLivingBase implements IBac
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/entity/Entity;attackEntityFrom(Lnet/minecraft/util/DamageSource;F)Z"))
-    private boolean backhand$adjustDualWieldAttackIFrames(Entity targetEntity, DamageSource source, float amount,
+    private boolean backhand$capDualWieldIFrames(Entity target, DamageSource source, float amount,
         Operation<Boolean> original) {
-        if (!BackhandConfig.OffhandAttack) {
-            return original.call(targetEntity, source, amount);
+        if (!BackhandConfig.OffhandAttack || !(target instanceof EntityLivingBase living)) {
+            return original.call(target, source, amount);
         }
 
-        EntityPlayer player = (EntityPlayer) (Object) this;
-        boolean usingOffhand = BackhandUtils.isUsingOffhand(player);
-        boolean dualWieldCombo = backhand$isDualWieldCombo(targetEntity, usingOffhand);
-
-        if (dualWieldCombo) {
-            backhand$capTargetIFrames((EntityLivingBase) targetEntity);
+        boolean offhand = isUsingOffhand();
+        boolean alternating = offhand != backhand$lastAttackWasOffhand
+            && target.getEntityId() == backhand$lastAttackTargetId
+            && ticksExisted - backhand$lastAttackTick <= living.maxHurtResistantTime;
+        if (alternating) {
+            living.hurtResistantTime = Math.min(living.hurtResistantTime, BackhandConfig.DualWieldAttackIFrames);
         }
 
-        boolean result = original.call(targetEntity, source, amount);
-        if (result) {
-            backhand$lastAttackTargetId = targetEntity.getEntityId();
-            backhand$lastAttackTick = ticksExisted;
-            backhand$lastAttackWasOffhand = usingOffhand;
+        if (!original.call(target, source, amount)) return false;
 
-            if (dualWieldCombo) {
-                backhand$capTargetIFrames((EntityLivingBase) targetEntity);
-            }
+        backhand$lastAttackTargetId = target.getEntityId();
+        backhand$lastAttackTick = ticksExisted;
+        backhand$lastAttackWasOffhand = offhand;
+        if (alternating) {
+            living.hurtResistantTime = Math.min(living.hurtResistantTime, BackhandConfig.DualWieldAttackIFrames);
         }
-        return result;
+        return true;
     }
 
     @Unique
@@ -228,35 +226,6 @@ public abstract class MixinEntityPlayer extends EntityLivingBase implements IBac
 
         if (newItem != null) {
             getAttributeMap().applyAttributeModifiers(newItem.getAttributeModifiers());
-        }
-    }
-
-    @Unique
-    private boolean backhand$isDualWieldCombo(Entity targetEntity, boolean usingOffhand) {
-        if (!(targetEntity instanceof EntityLivingBase target)) return false;
-        int dualWieldIFrames = backhand$getDualWieldAttackIFrames();
-        if (dualWieldIFrames >= 20 || targetEntity.getEntityId() != backhand$lastAttackTargetId
-            || usingOffhand == backhand$lastAttackWasOffhand) {
-            return false;
-        }
-
-        int ticksSinceLastAttack = ticksExisted - backhand$lastAttackTick;
-        return ticksSinceLastAttack >= 0 && ticksSinceLastAttack <= target.maxHurtResistantTime;
-    }
-
-    @Unique
-    private int backhand$getDualWieldAttackIFrames() {
-        int dualWieldIFrames = BackhandConfig.DualWieldAttackIFrames;
-        if (dualWieldIFrames < 0) return 0;
-        if (dualWieldIFrames > 20) return 20;
-        return dualWieldIFrames;
-    }
-
-    @Unique
-    private void backhand$capTargetIFrames(EntityLivingBase target) {
-        int dualWieldIFrames = backhand$getDualWieldAttackIFrames();
-        if (target.hurtResistantTime > dualWieldIFrames) {
-            target.hurtResistantTime = dualWieldIFrames;
         }
     }
 

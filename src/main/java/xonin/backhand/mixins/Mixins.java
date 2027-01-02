@@ -13,7 +13,6 @@ public enum Mixins implements IMixins {
             "minecraft.MixinEntityPlayer",
             "minecraft.MixinNetHandlerPlayServer",
             "minecraft.MixinItemBow",
-            "minecraft.MixinItem",
             "minecraft.MixinEntityFishHook",
             "minecraft.MixinInventoryPlayer",
             "minecraft.MixinContainerPlayer",
@@ -32,6 +31,7 @@ public enum Mixins implements IMixins {
             "minecraft.MixinModelBiped",
             "minecraft.MixinNetHandlerPlayClient",
             "minecraft.MixinMinecraft",
+            "minecraft.MixinItem",
             "minecraft.MixinGuiContainer",
             "minecraft.MixinGuiInventory",
             "minecraft.MixinEntityRenderer",
@@ -86,6 +86,8 @@ public enum Mixins implements IMixins {
             .addRequiredMod(TargetedMod.MINECRAFT_BACKPACK_MOD)),
     TC_BACKHAND_COMPAT(
         new MixinBuilder("Backhand compat for TC wands & Thaumometer")
+            .addCommonMixins(
+                "thaumcraft.MixinEntityAspectOrb")
             .addClientMixins(
                 "thaumcraft.MixinClientTickEventsFML", "thaumcraft.MixinTileNodeRenderer")
             .setPhase(Phase.LATE)
@@ -95,7 +97,13 @@ public enum Mixins implements IMixins {
             .addCommonMixins(
                 "ic2.MixinSlotArmor")
             .setPhase(Phase.LATE)
-            .addRequiredMod(TargetedMod.IC2));
+            .addRequiredMod(TargetedMod.IC2)),
+    WITCHERY_FIX_BREW_BAG_CRASH(
+        new MixinBuilder("Fix crash when using brew bag from offhand")
+            .addCommonMixins(
+                "witchery.MixinInventoryBrewBag")
+            .setPhase(Phase.LATE)
+            .addRequiredMod(TargetedMod.WITCHERY));
     // spotless:on
 
     private final MixinBuilder builder;
